@@ -29,7 +29,7 @@ import { Suspense } from 'react'
 
 export function SneakerCanvas() {
   return (
-    <div id="canvas-container" className="fixed top-0 left-0 w-screen h-screen z-0 pointer-events-none">
+    <div id="canvas-container" className="fixed top-0 left-0 w-screen h-screen z-0 pointer-events-auto">
       <Canvas frameloop="always" dpr={[1, 2]}>
         <PerspectiveCamera makeDefault position={[0, 0, 8]} fov={45} />
         <CameraRig />

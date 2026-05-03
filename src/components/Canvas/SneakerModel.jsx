@@ -152,9 +152,54 @@ export function SneakerModel() {
 
   const dragRotation = useRef({ x: 0, y: 0 })
   const isDragging = useRef(false)
-  const lastPointer = useRef({ x: 0, y: 0 })
-
   const localRotationY = useRef(0)
+
+  useEffect(() => {
+    let isDown = false
+    let lastX = 0
+    let lastY = 0
+
+    const onPointerDown = (e) => {
+      // Don't drag if they are interacting with UI like buttons, links, etc
+      if (e.target.tagName === 'BUTTON' || e.target.tagName === 'A' || e.target.closest('button') || e.target.closest('a')) return
+      
+      isDown = true
+      isDragging.current = true
+      lastX = e.clientX
+      lastY = e.clientY
+      dragRotation.current.y = localRotationY.current
+      document.body.style.cursor = 'grabbing'
+    }
+
+    const onPointerUp = () => {
+      isDown = false
+      isDragging.current = false
+      document.body.style.cursor = ''
+    }
+
+    const onPointerMove = (e) => {
+      if (isDown) {
+        const deltaX = e.clientX - lastX
+        const deltaY = e.clientY - lastY
+        
+        dragRotation.current.y += deltaX * 0.01
+        dragRotation.current.x += deltaY * 0.01
+        
+        lastX = e.clientX
+        lastY = e.clientY
+      }
+    }
+
+    window.addEventListener('pointerdown', onPointerDown)
+    window.addEventListener('pointerup', onPointerUp)
+    window.addEventListener('pointermove', onPointerMove)
+
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown)
+      window.removeEventListener('pointerup', onPointerUp)
+      window.removeEventListener('pointermove', onPointerMove)
+    }
+  }, [])
 
   useFrame((state) => {
     if (ref.current) {
@@ -170,55 +215,31 @@ export function SneakerModel() {
       let finalTargetY = scrollTargetY
 
       if (isDragging.current) {
-        // 3. Manual Drag Override
+        // Sync localRotationY to the drag so the continuous spin is paused
+        localRotationY.current = dragRotation.current.y
         finalTargetX = dragRotation.current.x
         finalTargetY = dragRotation.current.y
-        // Sync localRotationY so we don't jump when letting go
-        localRotationY.current = ref.current.rotation.y
       } else {
-        // 4. Scroller / Auto-rotate + Mouse tilt
-        finalTargetX = -(state.pointer.y * 0.2)
-        finalTargetY = scrollTargetY + (state.pointer.x * 0.3)
+        // Add manual drag accumulated offset PLUS the mouse parallax
+        dragRotation.current.y = localRotationY.current
         
-        dragRotation.current.y = ref.current.rotation.y
-        dragRotation.current.x = ref.current.rotation.x
+        // Decay X rotation back to 0 slowly when not dragging
+        dragRotation.current.x = THREE.MathUtils.lerp(dragRotation.current.x, 0, 0.05)
+        
+        finalTargetX = dragRotation.current.x - (state.pointer.y * 0.2)
+        finalTargetY = scrollTargetY + (state.pointer.x * 0.3)
       }
       
-      // 5. THE BLENDING: Graceful catch-up (using a smaller lerp factor for handover)
+      // THE BLENDING: Graceful catch-up (using a smaller lerp factor for handover)
       const lerpFactor = rotationY.current !== 0 ? 0.04 : 0.08
       ref.current.rotation.y = THREE.MathUtils.lerp(ref.current.rotation.y, finalTargetY, lerpFactor)
       ref.current.rotation.x = THREE.MathUtils.lerp(ref.current.rotation.x, finalTargetX, 0.08)
       
-      // 5. Breathing motion
+      // Breathing motion
       const floatY = Math.sin(state.clock.elapsedTime * 1.5) * 0.15
       ref.current.position.y = THREE.MathUtils.lerp(ref.current.position.y, shoeY.current + floatY, 0.1)
     }
   })
-
-  const handlePointerDown = (e) => {
-    e.stopPropagation()
-    isDragging.current = true
-    lastPointer.current = { x: e.clientX, y: e.clientY }
-    // Add a visual cue
-    document.body.style.cursor = 'grabbing'
-  }
-
-  const handlePointerUp = () => {
-    isDragging.current = false
-    document.body.style.cursor = 'none'
-  }
-
-  const handlePointerMove = (e) => {
-    if (isDragging.current) {
-      const deltaX = e.clientX - lastPointer.current.x
-      const deltaY = e.clientY - lastPointer.current.y
-      
-      dragRotation.current.y += deltaX * 0.01
-      dragRotation.current.x += deltaY * 0.01
-      
-      lastPointer.current = { x: e.clientX, y: e.clientY }
-    }
-  }
 
   return (
     <group ref={ref}>
@@ -226,10 +247,6 @@ export function SneakerModel() {
         object={scene}
         scale={2.5}
         position={[0, -0.5, 0]}
-        onPointerDown={handlePointerDown}
-        onPointerUp={handlePointerUp}
-        onPointerOut={handlePointerUp}
-        onPointerMove={handlePointerMove}
       />
     </group>
   )
